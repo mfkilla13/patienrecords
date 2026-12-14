@@ -11,7 +11,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from .clinical import TREATMENT_LABELS
+from .clinical import treatment_label
 
 DICT_DIR = Path(__file__).resolve().parent / "dictdata"
 
@@ -33,7 +33,7 @@ HINTS = {
     "ophthalmic": "Подсказки диагнозов OD/OS/OU при поступлении, в первичном осмотре и выписке.",
     "comorbid": "Подсказки сопутствующих диагнозов.",
     "examinations": "План обследования в первичном осмотре; по нему строится список «ещё не внесены» в исследованиях.",
-    "treatment": "Препараты по группам для «Обоснования лечения» в первичном осмотре и дневниках.",
+    "treatment": "Препараты по группам для «Обоснования лечения» в первичном осмотре. Можно добавить свою группу и перенести препарат в другую.",
     "complaints": "Кнопки под «Жалобами» в первичном осмотре: нажатие дописывает фразу. Свои добавляются кнопкой «+» там же.",
     "addresses": "Подсказки при поступлении (пункты и улицы из базы подсказываются и так). «Сёла» — кого считать сельскими жителями в отчёте отделения.",
 }
@@ -83,8 +83,31 @@ def clean(name: str, value):
         raise DictError(422, "Ожидались группы")
     if name == "addresses":
         return {k: _clean_list(value.get(k, [])) for k in ADDRESS_GROUPS}
-    groups = bundled("treatment")          # the groups are fixed: diaries and exams refer to them by key
-    return {g: _clean_list(value.get(g, [])) for g in groups}
+    return _clean_treatment(value)
+
+
+MAX_GROUPS = 60
+GROUP_LEN = 60
+
+
+def _clean_treatment(value: dict) -> dict:
+    """The built-in groups stay (exams refer to them by key) and come first; the doctor's own groups follow,
+    keyed by their title, in her order. A title may not repeat another group's, ignoring case."""
+    out = {g: _clean_list(value.get(g, [])) for g in bundled("treatment")}
+    seen = {treatment_label(g).casefold() for g in out}
+    for key, items in value.items():
+        if key in out or not isinstance(key, str):
+            continue
+        title = " ".join(key.split())[:GROUP_LEN]
+        if not title:
+            continue
+        if title.casefold() in seen:
+            raise DictError(422, f"Группа «{title}» уже есть")
+        seen.add(title.casefold())
+        out[title] = _clean_list(items)
+    if len(out) > MAX_GROUPS:
+        raise DictError(422, f"Слишком много групп (больше {MAX_GROUPS})")
+    return out
 
 
 def get(conn: sqlite3.Connection, name: str):
@@ -99,9 +122,9 @@ def get(conn: sqlite3.Connection, name: str):
     return clean(name, bundled(name))
 
 
-def groups(name: str) -> dict[str, str] | None:
+def groups(name: str, value=None) -> dict[str, str] | None:
     if name == "treatment":
-        return {g: TREATMENT_LABELS.get(g, g) for g in bundled("treatment")}
+        return {g: treatment_label(g) for g in (value or bundled("treatment"))}
     if name == "addresses":
         return dict(ADDRESS_GROUPS)
     return None
@@ -110,7 +133,8 @@ def groups(name: str) -> dict[str, str] | None:
 def info(conn: sqlite3.Connection, name: str) -> dict:
     """A dictionary as the editor shows it."""
     value = get(conn, name)
-    return {"name": name, "title": FILES[name][1], "hint": HINTS[name], "groups": groups(name),
+    return {"name": name, "title": FILES[name][1], "hint": HINTS[name], "groups": groups(name, value),
+            "fixedGroups": list(bundled("treatment")) if name == "treatment" else None,
             "value": value, "edited": name in edited(conn), "canReset": True}
 
 
@@ -151,8 +175,8 @@ def merge(conn: sqlite3.Connection, name: str, value) -> int:
         merged, n = _union(have, incoming)
     else:
         merged, n = {}, 0
-        for g in have:
-            merged[g], k = _union(have[g], incoming.get(g, []))
+        for g in [*have, *(g for g in incoming if g not in have)]:
+            merged[g], k = _union(have.get(g, []), incoming.get(g, []))
             n += k
     if n:
         put(conn, name, merged)

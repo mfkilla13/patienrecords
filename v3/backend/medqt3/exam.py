@@ -12,7 +12,7 @@ import json
 import re
 from html import escape
 
-from .clinical import TREATMENT_LABELS
+from .clinical import TREATMENT_LABELS, treatment_keys, treatment_label
 
 # Structures of the local status, in 2.9's order, with their options (windows/config.py).
 LOCAL_OPTIONS: dict[str, list[str] | None] = {
@@ -251,9 +251,17 @@ def local_rows(d: dict) -> list[tuple[str, str, str]]:
     return [r for r in rows if r[1] or r[2]]
 
 
+def diagnosis_basis(d: dict) -> str:
+    """«На основании жалоб …, истории заболевания, … выставлен» — the complaints as written, as in 2.9."""
+    comp = " ".join((d.get("complaints") or "").split()).rstrip(" .,;")
+    head = f"На основании жалоб {comp}, истории заболевания" if comp else "На основании истории заболевания"
+    return f"{head}, данных биомикроскопии и офтальмоскопии выставлен"
+
+
 def treatment_lines(d: dict) -> list[tuple[str, str]]:
     out = []
-    for key, label in TREATMENT_LABELS.items():
+    for key in treatment_keys(d["treatment"]):
+        label = treatment_label(key)
         item = d["treatment"].get(key) or {}
         text = "; ".join(x for x in item.get("selected") or [] if x)
         if (item.get("note") or "").strip():
@@ -351,8 +359,7 @@ def render_html(raw: dict, signature: str = "") -> str:
         out.append("</table><br>")
 
     diag = diagnosis_text(d) or "(не указан)"
-    full = (f"На основании жалоб {_e(comp)}, истории заболевания, данных биомикроскопии и офтальмоскопии выставлен "
-            f"<u>{_e(d['diag_type'])} диагноз</u>: <b>{_e(diag)}</b>")
+    full = f"{_e(diagnosis_basis(d))} <u>{_e(d['diag_type'])} диагноз</u>: <b>{_e(diag)}</b>"
     if comorbid_text(d):
         full += f"<br><b>Сопутствующий диагноз:</b> {_e(comorbid_text(d))}"
     out.append(f"{full}<br>")

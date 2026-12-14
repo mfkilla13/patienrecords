@@ -170,7 +170,7 @@ def treatment_summary(exam: dict | None, diaries: list[tuple[str, dict]], drugs:
     names: list[str] = []
 
     def take(basis: dict | None) -> None:
-        for key in clinical.TREATMENT_LABELS:
+        for key in clinical.treatment_keys(basis):
             for v in ((basis or {}).get(key) or {}).get("selected") or []:
                 v = _s(v)
                 m = _NAME.match(v)

@@ -349,3 +349,20 @@ def test_operation_protocol_prints_below_the_preop_epicrisis_of_that_day():
              for r in sorted(rows, key=printjobs._sort_key)]
     assert order == [("diary", ""), ("other", "Предоперационный эпикриз"), ("operation_protocol", ""),
                      ("other", "Консилиум")]
+
+
+def test_exam_prints_diagnosis_basis_from_complaints_and_treatment_as_a_list():
+    from medqt3 import exam
+    from reportlab.platypus import Paragraph
+    raw = {"complaints": "на боли, снижение зрения в левом глазу.", "selected_diagnoses_os": ["Увеит"],
+           "treatment": {"antibiotics": {"selected": ["Ципрофлоксацин"], "note": ""},
+                         "Витамины": {"selected": ["Аевит", "Рибоксин"], "note": ""}}}
+    d = exam.complete(raw)
+    assert exam.diagnosis_basis(d) == ("На основании жалоб на боли, снижение зрения в левом глазу, истории заболевания,"
+                                       " данных биомикроскопии и офтальмоскопии выставлен")
+    assert exam.treatment_lines(d) == [("Антибиотики", "Ципрофлоксацин"), ("Витамины", "Аевит; Рибоксин")]
+    texts = [f.getPlainText() for f in printlayout.exam_block(raw, "2026-12-04T09:15", "") if isinstance(f, Paragraph)]
+    assert any(t.startswith("На основании жалоб на боли") and "клинический диагноз: Увеит OS" in t for t in texts)
+    assert "Обоснование лечения:" in texts
+    assert any(t.startswith("–") and "Антибиотики: Ципрофлоксацин" in t for t in texts)
+    assert any(t.startswith("–") and "Витамины: Аевит; Рибоксин" in t for t in texts)

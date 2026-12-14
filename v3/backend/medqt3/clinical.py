@@ -40,6 +40,18 @@ TREATMENT_LABELS = {
     "antithrombotic": "Антитромбической цели",
 }
 
+
+
+def treatment_label(key: str) -> str:
+    """A group's title: the built-in ones by their key; a group the doctor added is keyed by its own title."""
+    return TREATMENT_LABELS.get(key, key)
+
+
+def treatment_keys(treatment: dict | None) -> list[str]:
+    """The built-in groups in their order, then the doctor's own groups found in this record."""
+    return list(TREATMENT_LABELS) + [k for k in (treatment or {}) if k not in TREATMENT_LABELS]
+
+
 WITH_CORRECTION = "с коррекцией"
 
 
@@ -82,7 +94,8 @@ def vision(d: dict) -> dict | None:
 
 def _treatment_lines(treatment: dict | None) -> list[str]:
     lines = []
-    for key, label in TREATMENT_LABELS.items():
+    for key in treatment_keys(treatment):
+        label = treatment_label(key)
         item = (treatment or {}).get(key) or {}
         values = [_s(v) for v in item.get("selected") or [] if _s(v)]
         if _s(item.get("note")):

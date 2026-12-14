@@ -64,3 +64,10 @@
 .up-progress.error { color: var(--danger); }
 .up-progress.ready { color: var(--accent-hover); }
 .up-back { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 16px; color: var(--text-2); }
+.dc-group-in { height: 32px; width: 200px; font-size: 13px; }
+.dc-own { align-items: center; }
+.dc-own .in { max-width: 320px; }
+.dc-move { flex: none; height: 30px; max-width: 150px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; padding: 0 6px; cursor: pointer; }
+.dc-move:hover { color: var(--text); }
+.dc-groups .chip.dc-add { background: transparent; box-shadow: inset 0 0 0 1.5px var(--dash); color: var(--muted); }
+.dc-groups .chip.dc-add:hover { color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }

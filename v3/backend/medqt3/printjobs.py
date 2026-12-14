@@ -166,8 +166,9 @@ def _sheet_info(conn: sqlite3.Connection, case_id: str) -> printlayout.SheetInfo
     c = conn.execute("SELECT c.number, c.med_card, c.admitted_at, p.surname, p.name, p.patronymic, p.dob FROM cases c"
                      " JOIN patients p ON p.id = c.patient_id WHERE c.id = ?", (case_id,)).fetchone()
     s = settings.get(conn)
+    # Only the institution (the last line of the letterhead): the ministry is left to the discharge summary.
     lines = [ln.strip() for ln in s["org_header"].splitlines() if ln.strip()]
-    org = " · ".join([" ".join(lines[:-1]), lines[-1]] if len(lines) > 1 else lines)
+    org = lines[-1] if lines else ""
     initials = "".join(f"{x[0]}. " for x in (c["name"], c["patronymic"]) if x).strip()
     return printlayout.SheetInfo(
         department=s["department"] or "Офтальмологическое отделение", org_line=org,

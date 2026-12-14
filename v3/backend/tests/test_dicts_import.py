@@ -78,8 +78,10 @@ def test_dictionary_edit_and_reset(setup):
     assert client.get("/api/dictionaries").json()["examinations"] == ["ОАК", "ЭКГ", "Гониоскопия"]
     assert client.put("/api/dictionaries/nope", json={"value": []}).status_code == 404
     assert client.put("/api/dictionaries/examinations", json={"value": {"a": 1}}).status_code == 422
-    t = client.put("/api/dictionaries/treatment", json={"value": {"metabolism": ["Тауфон"], "unknown": ["x"]}}).json()["value"]
-    assert t["metabolism"] == ["Тауфон"] and "unknown" not in t and "antibiotics" in t
+    t = client.put("/api/dictionaries/treatment", json={"value": {"metabolism": ["Тауфон"], " Витамины ": ["Аевит"]}}).json()
+    assert t["value"]["metabolism"] == ["Тауфон"] and t["value"]["Витамины"] == ["Аевит"] and "antibiotics" in t["value"]
+    assert list(t["value"])[-1] == "Витамины" and t["groups"]["Витамины"] == "Витамины" and "Витамины" not in t["fixedGroups"]
+    assert client.put("/api/dictionaries/treatment", json={"value": {"Антибиотики": []}}).status_code == 422
     r = client.delete("/api/dictionaries/examinations").json()
     assert not r["edited"] and "RW" in r["value"]
     assert client.get("/api/dictionaries/treatment").json()["groups"]["metabolism"] == "Для улучшения обмена веществ"

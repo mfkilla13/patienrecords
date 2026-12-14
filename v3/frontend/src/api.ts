@@ -437,6 +437,8 @@ export interface DictInfo {
   title: string;
   hint: string;
   groups: Record<string, string> | null;
+  /** Treatment only: the built-in groups, which cannot be renamed or removed; the others are the doctor's own. */
+  fixedGroups?: string[] | null;
   value: DictValue;
   edited: boolean;
   canReset: boolean;

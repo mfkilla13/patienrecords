@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from . import db as store
 from . import dicts, exam, settings
-from .clinical import TREATMENT_LABELS
+from .clinical import treatment_label
 from .importer import to_date
 
 STARTER_TEMPLATES = [
@@ -120,7 +120,7 @@ def draft(conn: sqlite3.Connection, case_id: str) -> dict:
             "norms": exam.NORMS, "anteriorNorm": exam.ANTERIOR_NORM, "objective": exam.OBJECTIVE,
             "allergy": exam.ALLERGY, "insurance": exam.INSURANCE, "insuranceStatuses": exam.INSURANCE_STATUSES,
             "insuranceNoCitizen": exam.INSURANCE_NO_CITIZEN, "disability": exam.DISABILITY, "diagTypes": exam.DIAG_TYPES,
-            "complaintWords": dicts.get(conn, "complaints"), "treatmentLabels": TREATMENT_LABELS,
+            "complaintWords": dicts.get(conn, "complaints"), "treatmentLabels": {k: treatment_label(k) for k in dicts.get(conn, "treatment")},
         },
         "base": exam.normal_exam(),
     }

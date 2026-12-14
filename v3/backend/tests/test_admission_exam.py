@@ -106,8 +106,8 @@ def test_saving_exam_builds_29_html_updates_case_and_prints(client):
     job = client.post(f"/api/cases/{case_id}/print-jobs", json={"recordIds": [plan["records"][0]["id"]], "mode": "new"}).json()
     text = pypdfium2.PdfDocument(client.get(f"/api/print-jobs/{job['jobId']}/pdf").content)[0].get_textpage().get_text_range()
     for expected in ("29.10.2026", "09:40", "Первичный осмотр", "Жалобы:", "Анамнез:", "Объективно:",
-                     "Структура", "не просматривается", "Клинический диагноз", "Незрелая катаракта OD",
-                     "Сопутствующий:", "План обследования:", "ОАК, ЭКГ"):
+                     "Структура", "не просматривается", "На основании жалоб", "клинический диагноз", "Незрелая катаракта OD",
+                     "Сопутствующий диагноз:", "План обследования:", "ОАК, ЭКГ"):
         assert expected in text, expected
 
     client.post(f"/api/print-jobs/{job['jobId']}/confirm")

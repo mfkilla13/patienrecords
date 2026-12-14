@@ -273,7 +273,7 @@ export function ExamPage() {
     diagnosis: [`${f.diag_type}: ${[f.diagnosis_free, ...(["od", "os", "ou"].map((e) => (f[`selected_diagnoses_${e}`] ?? []).length ? `${f[`selected_diagnoses_${e}`].join(", ")} ${e.toUpperCase()}` : ""))].filter(Boolean).join(". ") || "не указан"}`,
       [...(f.selected_comorbid_diagnoses ?? []), f.custom_comorbid_diagnosis].filter(Boolean).join(", ")].filter(Boolean).join(" · сопутствующий: "),
     plan: (f.selected_examinations ?? []).join(", ") || "не выбран",
-    treatment: Object.entries(f.treatment as Record<string, { selected: string[] }>).filter(([, v]) => v.selected?.length).map(([k, v]) => `${opts.treatmentLabels[k]}: ${v.selected.join(", ")}`).join("; ") || "не выбрано",
+    treatment: Object.entries(f.treatment as Record<string, { selected: string[] }>).filter(([, v]) => v.selected?.length).map(([k, v]) => `${opts.treatmentLabels[k] ?? k}: ${v.selected.join(", ")}`).join("; ") || "не выбрано",
   } : { anamnesis: "", objective: "", diagnosis: "", plan: "", treatment: "" };
 
   return (
@@ -538,7 +538,8 @@ export function ExamPage() {
                         )}
                         {key === "treatment" && (
                           <div className="ex-treat">
-                            {Object.entries(opts.treatmentLabels).map(([k, label]) => (
+                            {Object.entries({ ...opts.treatmentLabels, ...Object.fromEntries(Object.entries(f.treatment as Record<string, { selected: string[] }>)
+                              .filter(([k, v]) => !(k in opts.treatmentLabels) && v.selected?.length).map(([k]) => [k, k])) }).map(([k, label]) => (
                               <div key={k} className="ex-treat-row">
                                 <span className="ex-treat-label">{label}</span>
                                 <MultiChips options={dict?.treatment[k] ?? []} value={f.treatment[k]?.selected ?? []} disabled={Boolean(readOnly)}

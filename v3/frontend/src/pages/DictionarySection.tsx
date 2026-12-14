@@ -17,12 +17,15 @@ export function DictionarySection({ name, onDirty }: { name: DictName; onDirty: 
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // The group being added («+ Группа») or renamed: its title as typed.
+  const [groupEdit, setGroupEdit] = useState<{ from: string | null; text: string } | null>(null);
   const findRef = useRef<HTMLInputElement>(null);
 
   const take = (d: DictInfo) => {
     setInfo(d);
     setDraft(asGroups(d.value));
     setGroup((g) => (d.groups && !(g in d.groups) ? Object.keys(d.groups)[0] : d.groups ? g : ONE));
+    setGroupEdit(null);
   };
 
   useEffect(() => {
@@ -31,6 +34,7 @@ export function DictionarySection({ name, onDirty }: { name: DictName; onDirty: 
     setEditing(null);
     setStatus(null);
     setGroup(ONE);
+    setGroupEdit(null);
     api.dictionary(name).then(take, (e: Error) => setStatus({ kind: "error", text: e.message }));
   }, [name]);
 
@@ -74,6 +78,46 @@ export function DictionarySection({ name, onDirty }: { name: DictName; onDirty: 
   };
   const sortAbc = () => change([...items].sort((a, b) => a.localeCompare(b, "ru")));
 
+  // Treatment: the doctor's own groups are keyed by their title, after the built-in ones.
+  const ownGroups = !!info?.fixedGroups;
+  const labels: Record<string, string> | null = info?.groups
+    ? ownGroups ? Object.fromEntries(Object.keys(draft).map((k) => [k, info.groups?.[k] ?? k])) : info.groups
+    : null;
+  const isOwn = ownGroups && !info?.fixedGroups?.includes(group);
+
+  const saveGroup = () => {
+    if (!groupEdit || !labels) return;
+    const text = groupEdit.text.trim().replace(/\s+/g, " ");
+    if (!text) return setGroupEdit(null);
+    if (Object.entries(labels).some(([k, l]) => k !== groupEdit.from && fold(l) === fold(text))) {
+      setStatus({ kind: "error", text: `Группа «${text}» уже есть` });
+      return;
+    }
+    setDraft((d) => groupEdit.from === null
+      ? { ...d, [text]: [] }
+      : Object.fromEntries(Object.entries(d).map(([k, v]) => [k === groupEdit.from ? text : k, v])));
+    setGroup(text);
+    setGroupEdit(null);
+    setStatus(null);
+  };
+  const removeGroup = () => {
+    if (!isOwn) return;
+    if (items.length && !window.confirm(`Убрать группу «${group}» вместе с ${items.length} ${plural(items.length, "препаратом", "препаратами", "препаратами")}? `
+      + "Можно сначала перенести их в другую группу.")) return;
+    setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== group)));
+    setGroup(Object.keys(draft)[0]);
+    setStatus(null);
+  };
+  const moveTo = (i: number, target: string) => {
+    const text = items[i];
+    setDraft((d) => {
+      const there = d[target] ?? [];
+      return { ...d, [group]: (d[group] ?? []).filter((_, k) => k !== i),
+        [target]: there.some((x) => fold(x) === fold(text)) ? there : [...there, text] };
+    });
+    setStatus({ kind: "ok", text: `«${text}» перенесён в «${labels?.[target] ?? target}». Не забудьте сохранить.` });
+  };
+
   const save = async () => {
     if (!info) return;
     setBusy(true);
@@ -112,15 +156,37 @@ export function DictionarySection({ name, onDirty }: { name: DictName; onDirty: 
         <span className="st-help">{info.hint}</span>
       </div>
 
-      {info.groups && (
+      {labels && (
         <div className="dc-groups" role="tablist" aria-label="Разделы">
-          {Object.entries(info.groups).map(([key, label]) => (
+          {Object.entries(labels).map(([key, label]) => (
             <button key={key} type="button" role="tab" aria-selected={group === key}
               className={"chip" + (group === key ? " on" : "")}
               onClick={() => { setGroup(key); setEditing(null); }}>
               {label} <span className="dc-n">{(draft[key] ?? []).length}</span>
             </button>
           ))}
+          {ownGroups && (groupEdit?.from === null ? (
+            <input className="in dc-group-in" autoFocus value={groupEdit.text} placeholder="Название группы" aria-label="Название новой группы"
+              maxLength={60} onChange={(e) => setGroupEdit({ from: null, text: e.target.value })} onBlur={saveGroup}
+              onKeyDown={(e) => { if (e.key === "Enter") saveGroup(); if (e.key === "Escape") setGroupEdit(null); }} />
+          ) : (
+            <button type="button" className="chip dc-add" title="Новая группа" aria-label="Новая группа"
+              onClick={() => setGroupEdit({ from: null, text: "" })}>+ Группа</button>
+          ))}
+        </div>
+      )}
+      {isOwn && (
+        <div className="bk-row dc-own">
+          {groupEdit?.from === group ? (
+            <input className="in" autoFocus value={groupEdit.text} aria-label="Новое название группы" maxLength={60}
+              onChange={(e) => setGroupEdit({ from: group, text: e.target.value })} onBlur={saveGroup}
+              onKeyDown={(e) => { if (e.key === "Enter") saveGroup(); if (e.key === "Escape") setGroupEdit(null); }} />
+          ) : (
+            <span className="muted">Своя группа «{group}»</span>
+          )}
+          <div style={{ flex: 1 }} />
+          <button type="button" className="link-btn" onClick={() => setGroupEdit({ from: group, text: group })}>переименовать</button>
+          <button type="button" className="link-btn" onClick={removeGroup}>убрать группу</button>
         </div>
       )}
 
@@ -149,6 +215,13 @@ export function DictionarySection({ name, onDirty }: { name: DictName; onDirty: 
                 onKeyDown={(e) => { if (e.key === "Enter") rename(); if (e.key === "Escape") setEditing(null); }} />
             ) : (
               <button type="button" className="dc-text" title="Изменить" onClick={() => setEditing({ index, text })}>{text}</button>
+            )}
+            {ownGroups && labels && (
+              <select className="dc-move" value="" aria-label={`Перенести в другую группу: ${text}`} title="Перенести в другую группу"
+                onChange={(e) => e.target.value && moveTo(index, e.target.value)}>
+                <option value="">в группу…</option>
+                {Object.entries(labels).filter(([k]) => k !== group).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
             )}
             {!q && (
               <>

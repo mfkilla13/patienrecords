@@ -69,6 +69,7 @@ def _register_fonts() -> tuple[str, str, str]:
 FONT, FONT_SEMI, FONT_BOLD = _register_fonts()
 BODY = ParagraphStyle("body", fontName=FONT, fontSize=FONT_SIZE, leading=LEADING)
 TITLE = ParagraphStyle("title", parent=BODY, fontName=FONT_BOLD, fontSize=9.5, leading=13)
+LIST = ParagraphStyle("list", parent=BODY, leftIndent=3.2 * mm, firstLineIndent=-3.2 * mm)   # «– » hangs in the margin
 
 
 def _p(text: str, style: ParagraphStyle = BODY) -> Paragraph:
@@ -280,6 +281,11 @@ def _label(name: str, text: str) -> Paragraph:
     return _p(f"<font name='{FONT_SEMI}'>{_esc(name)}:</font> {_esc(text)}")
 
 
+def _item(name: str, text: str) -> Paragraph:
+    """One line of a list: «– Группа: препараты», wrapped lines aligned under the text."""
+    return _p(f"–&nbsp;<font name='{FONT_SEMI}'>{_esc(name)}:</font> {_esc(text)}", LIST)
+
+
 # ---------- records ----------
 
 DIARY_LEFT = 40 * mm
@@ -313,9 +319,13 @@ def diary_block(data: dict, recorded_at: str, doctor: str) -> list:
     for eye in ("OD", "OS", "OU"):
         if (data.get(f"{eye.lower()}_text") or "").strip():
             right.append(_p(f"{eye}: {_esc(data[f'{eye.lower()}_text'])}"))
-    treatment = " ".join(x for x in [(data.get("treatment") or "").strip(), ", ".join(_treatment_lines(data.get("basis")))] if x)
-    if treatment:
-        right.append(_p(f"Лечение {_esc(treatment)}"))
+    if (data.get("treatment") or "").strip():
+        right.append(_p(f"Лечение {_esc(data['treatment'])}"))
+    basis = _treatment_lines(data.get("basis"))
+    if basis:
+        if not (data.get("treatment") or "").strip():
+            right.append(_p("Лечение:"))
+        right += [_item(*line.split(": ", 1)) for line in basis]
     if (data.get("discharge_note") or "").strip():
         right.append(_p(_esc(data["discharge_note"])))
     if (data.get("recommendations") or "").strip():
@@ -369,21 +379,18 @@ def exam_block(raw: dict, recorded_at: str, doctor: str) -> list:
         cells += [[_p(f"<font name='{FONT_SEMI}'>{_esc(n)}</font>"), _p(_esc(od)), _p(_esc(os_))] for n, od, os_ in rows]
         first = 36 * mm
         out += [Spacer(0, 2), _rounded_table(cells, [first, (CONTENT_W - first) / 2, (CONTENT_W - first) / 2]), Spacer(0, 4)]
-    dx = exam_mod.diagnosis_text(d) or "не указан"
-    box = Table([[_p(f"{_esc(d['diag_type']).capitalize()} диагноз: <b>{_esc(dx)}</b>")]],
-                colWidths=[min(CONTENT_W, pdfmetrics.stringWidth(f"{d['diag_type']} диагноз: {dx}", FONT_BOLD, FONT_SIZE) + 18)], hAlign="LEFT")
-    box.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 1, "black"), ("ROUNDEDCORNERS", [5, 5, 5, 5]),
-                             ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-                             ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
-    out += [box, Spacer(0, 3)]
+    # As 2.9 wrote it: the basis from the complaints, then the diagnosis in bold.
+    out.append(_p(f"{_esc(exam_mod.diagnosis_basis(d))} <u>{_esc(d['diag_type'])} диагноз</u>: "
+                  f"<font name='{FONT_BOLD}'>{_esc(exam_mod.diagnosis_text(d) or 'не указан')}</font>"))
     if exam_mod.comorbid_text(d):
-        out.append(_label("Сопутствующий", exam_mod.comorbid_text(d)))
+        out.append(_p(f"<font name='{FONT_BOLD}'>Сопутствующий диагноз:</font> {_esc(exam_mod.comorbid_text(d))}"))
     exams = [x for x in d["selected_examinations"] if x.strip()]
     if exams:
         out.append(_label("План обследования", ", ".join(exams)))
     lines = exam_mod.treatment_lines(d)
     if lines:
-        out.append(_label("Обоснование лечения", "; ".join(f"{a} — {b}" for a, b in lines)))
+        out.append(_p(f"<font name='{FONT_SEMI}'>Обоснование лечения:</font>"))
+        out += [_item(a, b) for a, b in lines]
     out += [SignLine(doctor or "Подпись"), DashedRule()]
     return out
 
