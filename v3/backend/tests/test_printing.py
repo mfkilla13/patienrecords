@@ -366,3 +366,17 @@ def test_exam_prints_diagnosis_basis_from_complaints_and_treatment_as_a_list():
     assert "Обоснование лечения:" in texts
     assert any(t.startswith("–") and "Антибиотики: Ципрофлоксацин" in t for t in texts)
     assert any(t.startswith("–") and "Витамины: Аевит; Рибоксин" in t for t in texts)
+
+
+def test_reprint_in_place_refused_when_the_record_no_longer_fits(env):
+    client, ids, path = env
+    print_and_confirm(client, ids[:2], mode="new")
+    assert job(client, [ids[0]])["jobId"]                     # unchanged: reprints in its place
+    conn = store.connect(path)
+    with conn:
+        conn.execute("UPDATE print_positions SET end_mm = start_mm + 3 WHERE record_id = ?", (ids[0],))
+    conn.close()
+    r = client.post("/api/cases/c1/print-jobs", json={"recordIds": [ids[0]]})
+    assert r.status_code == 422 and "Копией подряд" in r.json()["detail"]
+    r = client.post("/api/cases/c1/print-jobs", json={"recordIds": [ids[0]], "kind": "copy", "mode": "new"})
+    assert r.status_code == 201

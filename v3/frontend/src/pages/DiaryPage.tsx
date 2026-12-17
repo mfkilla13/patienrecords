@@ -152,6 +152,18 @@ export function DiaryPage() {
   const p = card?.patient;
   const todayExists = !editing && draft?.today;
 
+  const remove = async () => {
+    if (!recordId || !window.confirm(`Удалить дневник за ${shortDate(form.date)}? Он ещё не напечатан — на бумаге ничего не изменится.`)) return;
+    setSaving(true);
+    try {
+      await api.deleteRecord(recordId);
+      navigate(`/case/${caseId}`);
+    } catch (e) {
+      setError((e as Error).message);
+      setSaving(false);
+    }
+  };
+
   return (
     <main className="page dy">
       <div className="dy-top">
@@ -166,6 +178,7 @@ export function DiaryPage() {
             {card?.day != null && ` · день ${card.day}`}
           </div>
         </div>
+        {recordId && !readOnly && <button type="button" className="btn" onClick={remove} disabled={saving}>Удалить</button>}
         <Link to={`/case/${caseId}`} className="btn">Отмена</Link>
         <button type="button" className="btn primary" onClick={save} disabled={saving || readOnly}>
           {saving ? "Сохраняем…" : "Сохранить дневник"}

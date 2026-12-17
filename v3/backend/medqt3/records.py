@@ -160,7 +160,11 @@ def update(conn: sqlite3.Connection, record_id: str, r: RecordIn) -> dict:
 
 
 def delete(conn: sqlite3.Connection, record_id: str) -> None:
-    row = _own(conn, record_id)
+    """A record made by mistake: a protocol, a plain record or a diary, while it is not printed (soft delete)."""
+    row = conn.execute("SELECT * FROM records WHERE id = ? AND deleted_at IS NULL AND kind IN (?, ?, 'diary')",
+                       (record_id, *KINDS)).fetchone()
+    if row is None:
+        raise RecordError(404, "Запись не найдена")
     _case(conn, row["case_id"])
     if row["printed_at"]:
         raise RecordError(409, "Запись уже напечатана — её нельзя удалить")

@@ -204,6 +204,16 @@ def _flow(blocks: list[list], sheet: int, start_mm: float) -> tuple[list[dict], 
     return places, moved
 
 
+def _fits_its_place(block: list, pos: dict) -> bool:
+    """Whether a printed record, laid out as the program draws it now, still ends where it ends on paper
+    (it may have grown since: a later version prints that kind of record differently)."""
+    place = printlayout.build([block], pos["start_mm"]).places[0]
+    if place.start_page != 1:
+        return False
+    end_sheet = pos["start_sheet"] + place.end_page - 1
+    return (end_sheet, place.end_mm) <= (pos["end_sheet"], pos["end_mm"] + 0.5)
+
+
 def _shade(pos: dict, sheet: int) -> list[float] | None:
     """The part of `sheet` a stored record occupies, as [top_mm, bottom_mm]."""
     if not pos["start_sheet"] <= sheet <= pos["end_sheet"]:
@@ -236,6 +246,11 @@ def create_job(conn: sqlite3.Connection, case_id: str, record_ids: list[str], mo
         if no_place:
             raise PrintError(422, f"Запись от {_day(no_place[0]['recorded_at'])} напечатана в версии 2.9 — её места "
                                   "на листе программа не знает. Перепечатайте её копией подряд.")
+        for r in in_place:
+            if not _fits_its_place(_block(r, doctor), positions[r["id"]]):
+                raise PrintError(422, f"Запись от {_day(r['recorded_at'])} теперь печатается иначе, чем лежит на бумаге "
+                                      "(с тех пор изменилась вёрстка), и на своё место уже не помещается — "
+                                      "перепечатайте её «Копией подряд» на чистом листе.")
     elif kind == "copy":
         flowing, in_place = rows, []
     else:

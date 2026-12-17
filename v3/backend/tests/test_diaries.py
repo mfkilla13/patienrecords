@@ -125,3 +125,25 @@ def test_diary_preview_is_drawn_by_the_print_code(tmp_path):
     r = client.post("/api/diary-preview.png", json={"date": "2026-11-24", "time": "12:00", "bp": "130/80",
                                                      "general_state": "удовлетворительное", "complaints": "нет"})
     assert r.status_code == 200 and r.headers["content-type"] == "image/png" and r.content[:4] == b"\x89PNG"
+
+
+def test_unprinted_diary_can_be_deleted_printed_cannot(tmp_path):
+    from fastapi.testclient import TestClient
+    from medqt3 import db as store
+    from medqt3.api import create_app
+    path = tmp_path / "t.db"
+    conn = store.connect(path)
+    ts = store.now_iso()
+    with conn:
+        conn.execute("INSERT INTO patients (id, surname, name, created_at, updated_at) VALUES ('p1', 'Тестова', 'Анна', ?, ?)", (ts, ts))
+        conn.execute("INSERT INTO cases (id, patient_id, number, admitted_at, status, created_at, updated_at)"
+                     " VALUES ('c1', 'p1', '1', '2026-10-01T09:00', 'active', ?, ?)", (ts, ts))
+    conn.close()
+    client = TestClient(create_app(path))
+    a, b = (client.post("/api/cases/c1/diaries", json={"date": d, "time": "09:00", "complaints": "нет"}).json()["id"]
+            for d in ("2026-10-02", "2026-10-03"))
+    assert client.delete(f"/api/records/{a}").status_code == 200
+    assert a not in [r["id"] for r in client.get("/api/cases/c1/print-plan").json()["records"]]
+    job = client.post("/api/cases/c1/print-jobs", json={"recordIds": [b], "mode": "new"}).json()
+    client.post(f"/api/print-jobs/{job['jobId']}/confirm")
+    assert client.delete(f"/api/records/{b}").status_code == 409
